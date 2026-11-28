@@ -6,7 +6,7 @@
 // script.js/config.js cache-first, so returning visitors kept running whatever
 // build they first installed — a fixed bug would never reach them. Code and markup
 // are now network-first (below); only images stay cache-first.
-const CACHE = "iscodexup-shell-v10";
+const CACHE = "iscodexup-shell-v11";
 const SHELL = [
   "./",
   "./index.html",
@@ -27,6 +27,7 @@ const SHELL = [
   "./assets/atlas/atlas-quest-gameplay.webp",
   "./assets/atlas-quest-mark.svg",
   "./assets/snackpack-arcade-mark.svg",
+  "./assets/snack-haul-mark.webp",
 ];
 
 self.addEventListener("install", (e) => {

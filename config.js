@@ -115,6 +115,12 @@ window.SITE = {
       url: "https://snackpackuniverse.com/play/",
       logo: "assets/snackpack-arcade-mark.svg",
     },
+    {
+      name: "Snack Haul",
+      blurb: "Drive snack trucks and keep your cargo intact.",
+      url: "https://www.snackpackuniverse.com/apps/snack-haul/",
+      logo: "assets/snack-haul-mark.webp",
+    },
   ],
 
   // Wording for the "space available" card at the end of the right rail. Read by
