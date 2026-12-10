@@ -116,10 +116,10 @@ window.SITE = {
       logo: "assets/snackpack-arcade-mark.svg",
     },
     {
-      name: "Snack Haul",
-      blurb: "Drive snack trucks and keep your cargo intact.",
-      url: "https://www.snackpackuniverse.com/apps/snack-haul/",
-      logo: "assets/snack-haul-mark.webp",
+      name: "Tabletop Hole",
+      blurb: "Swallow the tabletop. Free on iPhone and iPad.",
+      url: "/go/sponsor/tabletop-hole/",
+      logo: "assets/tabletop-hole-mark.webp",
     },
   ],
 
