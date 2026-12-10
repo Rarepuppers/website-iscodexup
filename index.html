@@ -145,7 +145,7 @@
         "name": "What's the OpenAI Codex API status right now?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "The OpenAI API is shown as its own line in the service breakdown above, pulled live from OpenAI's official status feed. The API can be degraded independently of ChatGPT or the Codex agent, which is why developers often see Codex failures while ChatGPT works fine."
+          "text": "The breakdown shows the Codex components available from OpenAI's official feed. It also shows Responses and Login, shared services that can affect Codex."
         }
       }
     ]
@@ -397,6 +397,7 @@
     <!-- LIVE COMPONENT BREAKDOWN -->
     <section class="components">
       <h2>Service breakdown</h2>
+      <p class="muted">OpenAI reports Codex in ChatGPT Desktop directly. Responses and Login are shared OpenAI services that can affect Codex. This site reads the official feed and shows its published components.</p>
       <ul id="components"></ul>
     </section>
 
@@ -475,7 +476,7 @@
 
       <details>
         <summary>What's the OpenAI Codex API status right now?</summary>
-        <p>The OpenAI API is shown as its own line in the service breakdown above, pulled live from OpenAI's official status feed. The API can be degraded independently of ChatGPT or the Codex agent, which is why developers often see Codex failures while ChatGPT works fine.</p>
+        <p>The breakdown shows the Codex components available from OpenAI's official feed. It also shows Responses and Login, shared services that can affect Codex.</p>
       </details>
     </section>
 
@@ -489,7 +490,7 @@
         <a href="https://status.openai.com" target="_blank" rel="noopener">status.openai.com</a>.
         This is an independent status helper. It is not affiliated with, endorsed by,
         or sponsored by OpenAI. Codex and OpenAI are trademarks of OpenAI.
-        Last checked <span id="updated">—</span>.
+        Last successful check: <span id="updated">none yet</span>.
       </p>
       <p class="foot-network">
         <a href="history.html">Codex outage history</a> — how often it goes down, and for how long.

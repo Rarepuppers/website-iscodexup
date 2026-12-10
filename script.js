@@ -1,8 +1,8 @@
-// Shared status script — identical file on isclaudeup.com and iscodexup.com.
+// Shared status script for Is Codex Up, Is Claude Up and Is Claude Down.
 // Reads the official Statuspage API live (CORS is open: Access-Control-Allow-Origin: *).
 // Product-specific values (status URL, copy, art, quotes) live in config.js → window.SITE.
 //
-// KEEP THE TWO COPIES IN SYNC. These files previously drifted apart and the older
+// KEEP THE THREE COPIES IN SYNC. These files previously drifted apart and the older
 // copy shipped a silently-broken component filter for months — see FORK.md.
 
 const STATUS_URL = SITE.statusUrl;
@@ -52,7 +52,7 @@ function stateFromComponentStatus(status) {
 
 function stateFromPageIndicator(indicator) {
   if (indicator === "none") return "up";
-  if (indicator === "minor") return "degraded";
+  if (indicator === "minor" || indicator === "maintenance") return "degraded";
   return "down"; // major | critical
 }
 
@@ -84,26 +84,17 @@ function dedupeByName(comps) {
   return [...seen.values()];
 }
 
-// Narrow the feed to the components this site actually cares about.
-//
-// FAIL LOUD, NOT SILENT: if `include` is set but matches nothing (a vendor renamed
-// or retired a component — this HAS happened), fall back to the full list rather
-// than rendering an empty breakdown and a verdict computed from nothing.
+// Use the configured product scope. If it disappears, a vendor-wide result
+// cannot tell us whether the product is healthy.
 function scopeComponents(data) {
-  const all = dedupeByName((data.components || []).filter((c) => !c.group));
+  const all = dedupeByName(data.components.filter((c) => !c.group));
   const cfg = SITE.components || {};
   const want = (Array.isArray(cfg.include) ? cfg.include : []).map((s) => s.toLowerCase());
   if (!want.length) return { list: all, scoped: false };
 
-  const matched = all.filter((c) => want.includes((c.name || "").toLowerCase()));
-  if (!matched.length) {
-    console.warn(
-      "[status] SITE.components.include matched NOTHING in the live feed — falling back to the full list. " +
-        "Update config.js. Names currently published:",
-      all.map((c) => c.name)
-    );
-    return { list: all, scoped: false };
-  }
+  const matched = all.filter((c) => want.includes(c.name.toLowerCase()));
+  if (!matched.length) throw new Error("No configured components in the official feed");
+
   // Warn about individual names that no longer exist, even when some still match.
   const have = new Set(all.map((c) => (c.name || "").toLowerCase()));
   const missing = want.filter((n) => !have.has(n));
@@ -117,7 +108,7 @@ function render(data) {
   const { list: comps, scoped } = scopeComponents(data);
 
   const componentState = worstOf(comps);
-  let indicatorState = stateFromPageIndicator(data?.status?.indicator || "none");
+  let indicatorState = stateFromPageIndicator(data.status.indicator);
 
   // When we're scoped to a subset, a vendor-wide incident that doesn't touch any of
   // OUR components shouldn't slam the verdict to NO — but it shouldn't be hidden
@@ -150,18 +141,22 @@ function render(data) {
       : data.status.description || pickSubline(SITE.copy.down);
   }
 
+  showVerdict(state, verdict, subline);
+  renderComponents(comps);
+}
+
+function showVerdict(state, verdict, subline) {
   els.body.dataset.state = state;
   els.verdict.textContent = verdict;
   els.subline.textContent = subline;
-  if (els.mascot && els.mascot.getAttribute("src") !== ROBOTS[state]) {
-    els.mascot.src = ROBOTS[state];
-  }
-  if (els.smashImg && els.smashImg.getAttribute("src") !== BUTTONS[state]) {
-    els.smashImg.src = BUTTONS[state];
-  }
+  const mascot = ROBOTS[state] || ROBOTS.degraded;
+  const button = BUTTONS[state] || DEFAULT_BUTTON;
+  if (els.mascot && els.mascot.getAttribute("src") !== mascot) els.mascot.src = mascot;
+  if (els.smashImg && els.smashImg.getAttribute("src") !== button) els.smashImg.src = button;
+}
 
-  // Component breakdown
-  els.components.innerHTML = "";
+function renderComponents(comps) {
+  els.components.replaceChildren();
   const cfg = SITE.components || {};
   const list = cfg.limit > 0 ? comps.slice(0, cfg.limit) : comps;
   list.forEach((c) => {
@@ -175,7 +170,6 @@ function render(data) {
     els.components.appendChild(li);
   });
 
-  els.updated.textContent = new Date().toLocaleTimeString();
 }
 
 // Pick a random subline from a copy state's `sublines` array, falling back to its
@@ -187,17 +181,35 @@ function pickSubline(copyState) {
     : (copyState && copyState.subline) || "";
 }
 
+const PAGE_INDICATORS = new Set(["none", "minor", "major", "critical", "maintenance"]);
+const COMPONENT_STATUSES = new Set([
+  "operational", "degraded_performance", "partial_outage", "major_outage", "under_maintenance",
+]);
+let checking = false;
+
 async function checkStatus() {
+  if (checking) return;
+  checking = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
   try {
-    const res = await fetch(STATUS_URL, { cache: "no-store" });
-    if (!res.ok) throw new Error("bad response " + res.status);
-    render(await res.json());
-  } catch (err) {
-    // If the official page is itself unreachable, that's usually... a sign.
-    els.body.dataset.state = "down";
-    els.verdict.textContent = "?";
-    els.subline.textContent = SITE.copy.unreachable;
+    const res = await fetch(STATUS_URL, { cache: "no-store", signal: controller.signal });
+    if (!res.ok) throw new Error("Status feed HTTP " + res.status);
+    const data = await res.json();
+    if (!PAGE_INDICATORS.has(data?.status?.indicator) || !Array.isArray(data.components) ||
+        !data.components.some(c => c && !c.group) ||
+        data.components.some(c => !c || typeof c.name !== "string" ||
+          (!c.group && !COMPONENT_STATUSES.has(c.status)))) {
+      throw new Error("Unexpected official status data");
+    }
+    render(data);
     els.updated.textContent = new Date().toLocaleTimeString();
+  } catch {
+    showVerdict("unavailable", "Status unavailable", SITE.copy.unreachable);
+    renderComponents([]);
+  } finally {
+    clearTimeout(timeout);
+    checking = false;
   }
 }
 

@@ -210,6 +210,10 @@ body[data-state="degraded"] { background: radial-gradient(1200px 600px at 50% -1
 body[data-state="up"]   .verdict { color: var(--up); }
 body[data-state="down"] .verdict { color: var(--down); }
 body[data-state="degraded"] .verdict { color: var(--warn); }
+body[data-state="unavailable"] .verdict {
+  font-size: clamp(36px, 9vw, 76px);
+  letter-spacing: -0.025em;
+}
 
 .subline {
   font-size: clamp(15px, 3.5vw, 19px);

@@ -90,7 +90,7 @@ window.SITE = {
         "Codex is down. The roadmap is folklore again.",
       ],
     },
-    unreachable: "Can't even reach the status page. That's rarely a good sign.",
+    unreachable: "We couldn’t verify the official status. Try checking again or open the official status page below.",
   },
 
   // Sponsor rail placements, rendered by rails.js into the two fixed corner
