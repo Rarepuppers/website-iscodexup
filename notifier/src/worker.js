@@ -41,112 +41,93 @@ function saveState(env, state) {
   return env.STATE.put(STATE_KEY, JSON.stringify(state));
 }
 
-// Narrow the feed to the components we actually notify on.
-//
-// COMPONENT_INCLUDE names must match OpenAI's published component names exactly.
-// A stale list is invisible in normal operation — it just quietly stops matching —
-// so log loudly on every mismatch. A previous list matched no Codex component at
-// all, which meant a real Codex outage could never trigger a recovery email.
-function filteredComponents(data, c) {
-  const all = (data.components || []).filter((component) => !component.group);
-  if (!c.componentInclude.length) return all;
+// Unknown or incomplete component coverage must never confirm recovery.
+function inspect(data,c){
+  const unknown={indicator:"unknown",incident:null};
+  if(!Array.isArray(data?.components)||!c.componentInclude.length||
+     !["none","minor","major","critical","maintenance"].includes(data.status?.indicator)) return unknown;
+  const all=data.components.filter(x=>x&&!x.group&&typeof x.name==="string");
+  const scoped=c.componentInclude.flatMap(name=>all.filter(x=>x.name.toLowerCase()===name.toLowerCase()));
+  if(c.componentInclude.some(name=>!scoped.some(x=>x.name.toLowerCase()===name.toLowerCase()))||
+     scoped.some(x=>!["operational","partial_outage","major_outage","degraded_performance","under_maintenance"].includes(x.status))) return unknown;
+  const down=scoped.filter(x=>["partial_outage","major_outage"].includes(x.status));
+  const incident=Array.isArray(data.incidents)&&data.incidents.find(i=>i?.id&&!["resolved","postmortem"].includes(i.status)&&
+     Array.isArray(i.components)&&i.components.some(x=>x?.id&&down.some(y=>y.id===x.id)));
+  const named=c.product==="Codex" && Array.isArray(data.incidents) && data.incidents.some(i=>/\bcodex\b/i.test(i?.name)&&!["resolved","postmortem"].includes(i.status));
+  return {indicator:down.length?"major":named||scoped.some(x=>x.status!=="operational")?"minor":"none",incident:incident?.id||null};
+}
 
-  const want = c.componentInclude.map((s) => s.toLowerCase());
-  const have = new Set(all.map((component) => (component.name || "").toLowerCase()));
-  const missing = c.componentInclude.filter((n) => !have.has(n.toLowerCase()));
-  if (missing.length) {
-    console.warn(
-      `COMPONENT_INCLUDE names absent from the live feed: ${missing.join(", ")}. ` +
-        `Published names: ${all.map((component) => component.name).join(", ")}`
-    );
+function scopedIndicator(data,c){return inspect(data,c).indicator}
+
+export async function tick(env){
+  const c=cfg(env),state=await loadState(env),before=JSON.stringify(state),now=Date.now();
+  let result={indicator:"unknown"};
+  try {
+    const res=await fetch(c.statusUrl,{cache:"no-store",signal:AbortSignal.timeout(10000)});
+    if(res.ok) result=inspect(await res.json(),c);
+  } catch { /* Failed polls break confirmation. */ }
+  const {indicator,incident}=result;
+  let action="noop";
+  if(indicator==="unknown"){
+    console.error("Feed unavailable or component names changed");
+    action="feed-error";
   }
-
-  const matched = all.filter((component) => want.includes((component.name || "").toLowerCase()));
-  if (!matched.length) {
-    console.error(
-      "COMPONENT_INCLUDE matched NOTHING — falling back to the page-level indicator. Fix wrangler.toml."
-    );
+  if(indicator!=="none"||!state.inOutage){
+    state.upStreak=0;
+    state.firstClear=null;
   }
-  return matched;
-}
-
-function indicatorFromComponentStatus(status) {
-  const s = String(status || "operational").toLowerCase();
-  if (s === "major_outage" || s === "partial_outage") return "major";
-  if (s === "degraded_performance" || s === "under_maintenance") return "minor";
-  return "none";
-}
-
-function scopedIndicator(data, c) {
-  const comps = filteredComponents(data, c);
-  if (!comps.length) return (data.status && data.status.indicator) || "none";
-
-  const indicators = comps.map((component) => indicatorFromComponentStatus(component.status));
-  if (indicators.includes("major")) return "major";
-  if (indicators.includes("minor")) return "minor";
-  return "none";
-}
-
-function activeIncidentId(data) {
-  const inc = (data.incidents || [])[0];
-  return inc ? inc.id : null;
-}
-
-async function tick(env, { force = false } = {}) {
-  const c = cfg(env);
-  const now = Date.now();
-  const state = await loadState(env);
-  const before = JSON.stringify(state);
-
-  const res = await fetch(c.statusUrl, { cf: { cacheTtl: 0 }, headers: { "cache-control": "no-store" } });
-  if (!res.ok) {
-    console.log(`status fetch failed: ${res.status}`);
-    return { action: "fetch-error", status: res.status };
-  }
-
-  const data = await res.json();
-  const indicator = scopedIndicator(data, c);
-  const isOutageNow = c.outageIndicators.includes(indicator);
-  const isFullyUp = indicator === "none";
-  let action = "noop";
-
-  if (isOutageNow) {
-    if (!state.inOutage) {
-      state.inOutage = true;
-      state.outageStart = now;
-      state.lastNotifiedIncidentId = activeIncidentId(data);
-      action = "outage-detected";
+  if(c.outageIndicators.includes(indicator)){
+    if(!state.inOutage){
+      state.inOutage=true;
+      state.outageStart=now;
+      state.lastNotifiedIncidentId=null;
+      action="outage-detected";
     }
-    state.upStreak = 0;
-  } else {
-    state.upStreak = isFullyUp ? Math.min(state.upStreak + 1, c.upConfirmTicks) : 0;
-
-    const confirmed = force || state.upStreak >= c.upConfirmTicks;
-    const lastedLongEnough = state.outageStart && (now - state.outageStart) >= c.minOutageMs;
-    const outOfCooldown = (now - (state.lastNotifiedAt || 0)) >= c.cooldownMs;
-
-    if (state.inOutage && confirmed) {
-      if (lastedLongEnough && outOfCooldown) {
-        await sendRecoveryCampaign(env, c, { outageStart: state.outageStart, now });
-        state.lastNotifiedAt = now;
-        action = "recovery-sent";
-      } else {
-        action = lastedLongEnough ? "recovery-skipped-cooldown" : "recovery-skipped-too-brief";
+    if(incident) state.lastNotifiedIncidentId=incident;
+  } else if(indicator==="none"&&state.inOutage){
+    if(!state.firstClear||now-state.firstClear>120000){
+      state.firstClear=now;
+      state.upStreak=1;
+    } else if(now-state.firstClear>=30000) state.upStreak++;
+    if(state.upStreak>=c.upConfirmTicks){
+      const id=state.lastNotifiedIncidentId;
+      const distinct=id&&state.sentIncident&&id!==state.sentIncident;
+      const duplicate=id&&(state.sentIds||[]).includes(id);
+      const brief=!state.outageStart||state.firstClear-state.outageStart<c.minOutageMs;
+      if(brief) action="recovery-skipped-too-brief";
+      else if(duplicate||(!distinct&&now-state.lastNotifiedAt<c.cooldownMs)) action="recovery-skipped-repeat";
+      else if(state.attempt===state.outageStart) action="review-previous-send";
+      else {
+        // Persist before dispatch. Never blindly retry an ambiguous sendNow.
+        state.attempt=state.outageStart;
+        state.delivery="pending";
+        state.campaign=null;
+        await saveState(env,state);
+        try {
+          state.campaign=await sendRecoveryCampaign(env,c,{outageStart:state.outageStart,now:state.firstClear});
+          state.delivery="submitted";
+          state.lastNotifiedAt=now;
+          state.sentIncident=id;
+          if(id) state.sentIds=[...(state.sentIds||[]),id].slice(-32);
+          action="recovery-submitted";
+        } catch(err){
+          state.delivery="review";
+          await saveState(env,state);
+          console.error("Recovery dispatch requires review",err.message);
+          throw err;
+        }
       }
-      state.inOutage = false;
-      state.outageStart = null;
-      state.lastNotifiedIncidentId = null;
+      state.inOutage=false;
+      state.outageStart=state.firstClear=state.lastNotifiedIncidentId=null;
+      state.upStreak=0;
     }
   }
-
-  state.lastIndicator = indicator;
-  if (JSON.stringify(state) !== before) await saveState(env, state);
-  console.log(`tick: scopedIndicator=${indicator} action=${action} upStreak=${state.upStreak}`);
-  return { action, indicator, state };
+  state.lastIndicator=indicator;
+  if(JSON.stringify(state)!==before) await saveState(env,state);
+  console.log(JSON.stringify({indicator,action}));
+  return {action,indicator,state};
 }
 
-// "34 minutes" / "1 hour 12 minutes". Returns null when there is no usable span
-// (the /test-send route has no outage start) and the duration line is then omitted.
 function formatDuration(ms) {
   const totalMinutes = Math.round(ms / 60000);
   if (!Number.isFinite(totalMinutes) || totalMinutes < 1) return null;
@@ -169,33 +150,27 @@ function utcClock(ms) {
 // alt text; the glyph is purely decorative and simply disappears.
 function recoveryEmailHtml(c, { outageStart, now } = {}) {
   const link = c.siteUrl
-    ? `<p style="margin:24px 0 0"><a href="${c.siteUrl}" style="color:#7c5cff">${c.siteUrl.replace(/^https?:\/\//, "")}</a></p>`
+    ? `<p style="margin:24px 0 0"><a href="${c.siteUrl}" style="color:#97e7ff">${c.siteUrl.replace(/^https?:\/\//, "")}</a></p>`
     : "";
 
   // The single thing this email can tell a reader that they don't already know.
   const duration = outageStart && now ? formatDuration(now - outageStart) : null;
   const outage = duration
-    ? `<p style="color:#8a8a9a;font-size:15px;line-height:1.5;margin:0 0 12px">${c.product} was down for ${duration} &mdash; ${utcClock(outageStart)} to ${utcClock(now)} UTC.</p>`
+    ? `<p style="color:#c4c4d0;font-size:15px;line-height:1.5;margin:0 0 12px">${c.product} service disruption observed for ${duration} &mdash; ${utcClock(outageStart)} to ${utcClock(now)} UTC.</p>`
     : "";
 
   // Absolute https URLs are required in email; skip the art entirely without a site.
-  const wordmark = c.siteUrl
-    ? `<img src="${c.siteUrl}/assets/email-wordmark-codex@2x.png" width="240" height="48" alt="${c.siteUrl.replace(/^https?:\/\//, "")}" style="display:block;margin:0 auto 20px;border:0;outline:none;text-decoration:none">`
-    : "";
-  const glyph = c.siteUrl
-    ? `<img src="${c.siteUrl}/assets/email-glyph-recovered@2x.png" width="64" height="64" alt="" style="display:block;margin:0 auto 12px;border:0;outline:none;text-decoration:none">`
-    : "";
+  const banner = c.siteUrl ? `<img src="${c.siteUrl}/assets/recovery-header.png" width="480" alt="${c.product} recovery alert" style="display:block;border:0;width:100%;max-width:480px;margin:0 auto 22px">` : "";
 
   return `<!DOCTYPE html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0f0f12;color:#eaeaf0;padding:32px">
     <div style="max-width:480px;margin:0 auto;text-align:center">
-      ${wordmark}
-      ${glyph}
+      ${banner}
       <h1 style="font-size:32px;margin:0 0 12px">${c.product} is back up</h1>
       <p style="color:#a8a8b8;font-size:16px;line-height:1.5;margin:0 0 12px">The Codex-related components on the official status page are operational again.</p>
       ${outage}
-      <p style="color:#a8a8b8;font-size:16px;line-height:1.5;margin:0">Back to work.</p>
+      <p style="color:#a8a8b8;font-size:16px;line-height:1.5;margin:0">Confirmed by two consecutive checks.</p>
       ${link}
-      <p style="color:#6a6a78;font-size:12px;margin-top:32px">You're getting this because you asked to be notified when ${c.product} recovered.</p>
+      <p style="color:#b8b8c6;font-size:12px;margin-top:32px">You're getting this because you subscribed to recurring ${c.product} recovery alerts. <a style="color:#98ddc7" href="{{ unsubscribe }}">Unsubscribe</a></p>
     </div></body></html>`;
 }
 
@@ -203,7 +178,7 @@ async function sendRecoveryCampaign(env, c, { outageStart, now }) {
   const stamp = new Date(now).toISOString().slice(0, 16).replace("T", " ");
   const body = {
     name: `${c.product} recovered ${stamp} UTC`,
-    subject: `${c.product} is back up`,
+    subject: (c.listId === 16 ? "[QA] " : "") + `${c.product} is back up`,
     sender: { name: c.senderName, email: c.senderEmail },
     htmlContent: recoveryEmailHtml(c, { outageStart, now }),
     recipients: { listIds: [c.listId] },
@@ -215,22 +190,19 @@ async function sendRecoveryCampaign(env, c, { outageStart, now }) {
     body: JSON.stringify(body),
   });
   if (!create.ok) {
-    const txt = await create.text();
-    console.log(`brevo create campaign failed: ${create.status} ${txt}`);
     throw new Error(`brevo create ${create.status}`);
   }
   const { id } = await create.json();
+  if (!Number.isInteger(id)) throw new Error("No Brevo campaign ID");
 
   const send = await fetch(`https://api.brevo.com/v3/emailCampaigns/${id}/sendNow`, {
     method: "POST",
     headers: { "api-key": env.BREVO_API_KEY, accept: "application/json" },
   });
   if (!send.ok) {
-    const txt = await send.text();
-    console.log(`brevo sendNow failed: ${send.status} ${txt}`);
     throw new Error(`brevo sendNow ${send.status}`);
   }
-  console.log(`recovery campaign ${id} sent to list ${c.listId}`);
+  return id;
 }
 
 // ─── Embeddable status badge ─────────────────────────────────────────────
@@ -316,7 +288,7 @@ export default {
 
   async fetch(req, env) {
     const url = new URL(req.url);
-    const authed = env.ADMIN_KEY && url.searchParams.get("key") === env.ADMIN_KEY;
+    const authed = env.ADMIN_KEY && req.headers.get("Authorization") === "Bearer " + env.ADMIN_KEY;
 
     // Public, embeddable. ?label= lets an embedder retitle it (default "claude").
     if (url.pathname === "/badge.svg") {
@@ -343,16 +315,19 @@ export default {
 
     if (url.pathname === "/state") {
       const state = await loadState(env);
-      return Response.json(state);
+      return Response.json({inOutage:state.inOutage,outageStart:state.outageStart,lastIndicator:state.lastIndicator,lastNotifiedAt:state.lastNotifiedAt,delivery:state.delivery});
     }
     if (url.pathname === "/test-tick") {
       if (!authed) return new Response("unauthorized", { status: 401 });
-      return Response.json(await tick(env));
+      return Response.json({indicator:await currentIndicator(env)});
     }
     if (url.pathname === "/test-send") {
-      if (!authed) return new Response("unauthorized", { status: 401 });
-      await sendRecoveryCampaign(env, cfg(env), { now: Date.now() });
-      return new Response("sent");
+      if (req.method !== "POST" || !env.ADMIN_KEY || req.headers.get("Authorization") !== "Bearer " + env.ADMIN_KEY)
+        return new Response("unauthorized", {status:401});
+      const c = cfg(env);
+      if (Number(env.QA_LIST_ID) !== 16 || c.listId === 16) return new Response("QA disabled",{status:403});
+      await sendRecoveryCampaign(env,{...c,listId:16},{now:Date.now()});
+      return new Response("QA submitted");
     }
     return new Response("iscodexup notifier: ok", { status: 200 });
   },

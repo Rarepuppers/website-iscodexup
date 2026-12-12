@@ -1,17 +1,11 @@
 # Is Codex Up
 
-> iscodexup.com answers one question: is OpenAI Codex down right now? It reads OpenAI's official status feed (status.openai.com) live — covering Codex, the OpenAI API, and ChatGPT components — and shows a plain YES/NO verdict with a per-component service breakdown. Free email alerts notify subscribers the moment Codex recovers from an outage.
+Check Codex in ChatGPT Desktop and shared Login and Responses components. The CLI and cloud tasks have no separate indicator here.
 
-Key facts: status data comes straight from OpenAI's official status page, refreshed every 30 seconds — no independent probes or guesses. The site is an independent status helper built by SnackPack Universe and is not affiliated with, endorsed by, or sponsored by OpenAI. No account is needed; the only data collected is an email address voluntarily submitted for back-up alerts.
+This independent site reads the official OpenAI feed. It does not run its own probes. Use the timestamp on the live page. An unavailable feed cannot confirm recovery. History covers only recent published incidents. Recurring email alerts require confirmation.
 
-## Pages
-
-- [Home / live status](https://iscodexup.com/): The live YES/NO verdict, per-component breakdown, recovery email signup, and a Codex outage FAQ.
-- [Codex outage history](https://iscodexup.com/history.html): How often Codex goes down and for how long — incident counts for the last 30 and 90 days, median and longest incident length, and every recent incident with its official report link, all computed live from OpenAI's incidents feed.
-- [Privacy policy](https://iscodexup.com/privacy.html): What's collected (an email address, if submitted) and the third parties involved.
-- [Sponsor](https://iscodexup.com/sponsor.html): Sponsorship options for reaching developers during Codex outages.
-
-## Related
-
-- [Is Claude Up](https://isclaudeup.com/): Sister site answering the same question for Anthropic's Claude.
-- [SnackPack Universe](https://www.snackpackuniverse.com/): The studio behind this site.
+- [Live status](https://iscodexup.com/)
+- [Recent incidents](https://iscodexup.com/history.html)
+- [Troubleshooting](https://iscodexup.com/guides.html)
+- [Privacy](https://iscodexup.com/privacy.html)
+- [Sponsorship](https://iscodexup.com/sponsor.html)

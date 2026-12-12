@@ -99,7 +99,7 @@ function scopeComponents(data) {
   const have = new Set(all.map((c) => (c.name || "").toLowerCase()));
   const missing = want.filter((n) => !have.has(n));
   if (missing.length) {
-    console.warn("[status] SITE.components.include names not present in the feed:", missing);
+    throw new Error("Incomplete component coverage");
   }
   return { list: matched, scoped: true };
 }
@@ -116,7 +116,8 @@ function render(data) {
   const broadOnly = scoped && indicatorState === "down" && componentState === "up";
   if (scoped) indicatorState = capState(indicatorState, "degraded");
 
-  const state = worstState(componentState, indicatorState);
+  const named = SITE.product === "Codex" && data.incidents?.find(i => /\bcodex\b/i.test(i.name) && !["resolved","postmortem"].includes(i.status));
+  const state = named && componentState === "up" ? "degraded" : worstState(componentState, indicatorState);
 
   // Components not fully operational — used to name names in the subline.
   const affected = comps
@@ -141,8 +142,10 @@ function render(data) {
       : data.status.description || pickSubline(SITE.copy.down);
   }
 
+  if (named && componentState === "up") subline = "OpenAI reports a Codex incident. Check the updates below.";
   showVerdict(state, verdict, subline);
   renderComponents(comps);
+  reportState(state,data,comps);
 }
 
 function showVerdict(state, verdict, subline) {
@@ -203,10 +206,12 @@ async function checkStatus() {
       throw new Error("Unexpected official status data");
     }
     render(data);
-    els.updated.textContent = new Date().toLocaleTimeString();
+    els.updated.dateTime = new Date().toISOString();
+    els.updated.textContent = new Date().toLocaleString();
   } catch {
     showVerdict("unavailable", "Status unavailable", SITE.copy.unreachable);
     renderComponents([]);
+    reportState("unavailable");
   } finally {
     clearTimeout(timeout);
     checking = false;
@@ -218,6 +223,7 @@ const quotes = SITE.quotes;
 
 let lastQuote = -1;
 function smash() {
+  window.statusEvent?.("refresh");
   // never repeat the same quote twice in a row
   let i;
   do { i = Math.floor(Math.random() * quotes.length); } while (i === lastQuote);
@@ -310,3 +316,50 @@ checkStatus();
 setInterval(() => {
   if (!document.hidden) checkStatus();
 }, 30000);
+
+function reportState(state,data,comps){
+  const heading=document.querySelector("#signup h2");
+  heading.textContent=state==="down"?`Email me when ${SITE.product} recovers`:"Get future recovery alerts";
+  const detail=document.getElementById("incident-detail");
+  const wasOpen=detail.querySelector("details")?.open;
+  detail.replaceChildren();
+  if(state!==reportState.last){
+    if(!reportState.last) window.statusEvent?.("check");
+    if(state==="down") window.statusEvent?.("outage");
+    if(state==="unavailable") window.statusEvent?.("unavailable");
+    reportState.last=state;
+  }
+  if(!data)return;
+  const relevant=i=>SITE.product==="Codex" ? /\bcodex\b/i.test(i.name) : i.components?.some(x=>x.id&&comps.some(c=>x.id===c.id));
+  const active=(data.incidents||[]).find(i=>!["resolved","postmortem"].includes(i.status)&&relevant(i));
+  const problem=comps.filter(c=>c.status!=="operational");
+  if(problem.length){
+    const label=problem.some(c=>c.status==="major_outage")?"Major outage":problem.some(c=>c.status==="partial_outage")?"Partial outage":"Service disruption";
+    detail.textContent=label+" · "+problem.map(c=>c.name).join(", ");
+  }
+  if(active){
+    const started=Date.parse(active.started_at||active.created_at);
+    const note=document.createElement("p");
+    note.textContent=active.name+(Number.isFinite(started)?" · "+Math.max(0,Math.floor((Date.now()-started)/60000))+" min since first report":"");
+    detail.append(note);
+    const timeline=document.createElement("details");
+    const summary=document.createElement("summary");
+    summary.textContent="Incident updates";
+    timeline.append(summary);
+    timeline.open=!!wasOpen;
+    for(const u of (active.incident_updates||[]).slice(0,5)){
+      const line=document.createElement("p");
+      line.textContent=new Date(u.created_at).toLocaleString()+" · "+u.body;
+      timeline.append(line);
+    }
+    if(timeline.children.length>1) detail.append(timeline);
+  } else if(state==="up"&&!reportState.recent){
+    reportState.recent=true;
+    fetch(SITE.statusUrl.replace("summary.json","incidents.json"),{cache:"no-store"}).then(r=>r.json()).then(d=>{
+      const last=d.incidents.filter(i=>i.resolved_at&&relevant(i)).sort((a,b)=>Date.parse(b.resolved_at)-Date.parse(a.resolved_at))[0];
+      if(!last)return;
+      const duration=Math.round((Date.parse(last.resolved_at)-Date.parse(last.started_at||last.created_at))/60000);
+      document.getElementById("recent").textContent="Latest reported resolution · "+last.name+" · "+new Date(last.resolved_at).toLocaleString()+(duration>0?" · "+duration+" min":"");
+    }).catch(()=>{reportState.recent=false;});
+  }
+}

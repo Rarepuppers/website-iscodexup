@@ -41,24 +41,17 @@ wrangler secret put ADMIN_KEY         # any random string; guards the debug rout
 wrangler deploy
 ```
 
-## Test without waiting for a real outage
+## Recovery checks
 
-```bash
-# Inspect current state (no auth needed):
-curl https://isclaudeup-notifier.<your-subdomain>.workers.dev/state
+Run `node --test notifier/recovery.test.mjs` from the site root. All delivery calls are mocked.
+The public /state returns health only. /test-tick reads the feed without advancing live state.
+Both debug routes require Authorization Bearer ADMIN_KEY. POST /test-send is restricted
+to QA list 16. Never add subscribers to QA. Check the list before any authorized test.
 
-# Force-send a recovery email to the list (auth required):
-curl "https://isclaudeup-notifier.<your-subdomain>.workers.dev/test-send?key=YOUR_ADMIN_KEY"
-
-# Run one tick on demand and see what it decided:
-curl "https://isclaudeup-notifier.<your-subdomain>.workers.dev/test-tick?key=YOUR_ADMIN_KEY"
-
-# Watch live logs while it runs:
-wrangler tail
-```
-
-> ⚠️ `/test-send` emails your **real list**. Point `BREVO_LIST_ID` at a test list with
-> just your own address the first time.
+A failed or interrupted dispatch is held for review. Inspect Worker errors and match the
+campaign by recovery time in Brevo before taking action. Submitted means Brevo accepted
+the send request. Only the campaign report confirms deliveries. Distinct scoped incident
+IDs can bypass cooldown. Unidentified recoveries keep the three-hour cooldown.
 
 ## Forking to another site (iscodexup, etc.)
 

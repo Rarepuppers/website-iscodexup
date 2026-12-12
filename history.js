@@ -25,12 +25,12 @@ function incidentTouchesUs(inc) {
     .map((s) => s.toLowerCase());
   if (!want.length) return true;
 
-  const names = new Set();
+  if (SITE.product === "Codex") return /\bcodex\b/i.test(inc.name);
+  const names = new Set((inc.components || []).map(c => (c.name || "").toLowerCase()));
   (inc.incident_updates || []).forEach((u) => {
     (u.affected_components || []).forEach((c) => names.add((c.name || "").toLowerCase()));
   });
-  // No component data at all → keep it rather than silently dropping a real outage.
-  if (!names.size) return true;
+  if (!names.size) return /\bclaude (code|api|console)\b|claude\.ai/i.test(inc.name);
   return want.some((n) => names.has(n));
 }
 
@@ -139,12 +139,8 @@ function renderStats(incidents) {
 function renderCoverage({ days, truncated, count }) {
   const node = document.getElementById("coverage-note");
   if (!node) return;
-  if (!count) { node.textContent = ""; return; }
-  const vendor = SITE.vendor || "the vendor";
-  node.textContent = truncated
-    ? `${vendor}'s feed publishes only the ${count} most recent incidents, which reach back ${days} days. ` +
-      `Older incidents exist but aren't in the feed, so these are minimums, not lifetime totals.`
-    : `Covering the ${count} incidents ${vendor} has published, going back ${days} days.`;
+  const basis = SITE.product === "Codex" ? "Reports naming Codex in their titles" : "Reports matching monitored Claude services";
+  node.textContent = basis + ". Only the latest vendor feed is available. Monthly counts can be incomplete and incident lengths do not measure uptime.";
 }
 
 function renderList(incidents) {
@@ -219,6 +215,12 @@ async function load() {
       .sort((a, b) => Date.parse(b.started_at || b.created_at) - Date.parse(a.started_at || a.created_at));
 
     renderCoverage(renderStats(incidents));
+    const counts = new Map();
+    for (const incident of incidents) {
+      const key = monthKey(incident.started_at || incident.created_at);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    document.getElementById("month-counts").textContent = [...counts].map(([key,count]) => key + " · " + count).join("   /   ");
     renderList(incidents);
     el.updated.textContent = new Date().toLocaleString();
   } catch (err) {

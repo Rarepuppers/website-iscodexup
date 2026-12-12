@@ -15,6 +15,7 @@ binding = "STATE"
 id = "78f8d0b3c68a45d895345cd79309500f"
 
 [vars]
+QA_LIST_ID = "16"
 STATUS_URL = "https://status.openai.com/api/v2/summary.json"
 
 # OpenAI exposes ~25 services. Recovery email state is scoped to these components.

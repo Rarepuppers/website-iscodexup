@@ -61,6 +61,7 @@
 <script src="seasonal-appearance.js" data-rotation-offset="1"></script>
 <!-- /theme:generated -->
 
+  <script defer src="events.js"></script>
 </head>
 <body data-state="up">
   <main class="wrap legal">
@@ -69,7 +70,7 @@
 <!-- nav:generated -->
     <nav aria-label="Primary">
       <ul class="nav-links">
-        <li><a href="index.html">Status</a></li>
+        <li><a href="/">Status</a></li>
         <li><a href="history.html">History</a></li>
         <li><a href="guides.html">Guides</a></li>
         <li><a href="badge.html">Badge</a></li>
@@ -97,6 +98,11 @@
       Codex is up, carry on.
     </p>
 
+    <h2 id="diagnose">Which part of Codex stopped working?</h2>
+    <h3>Cloud task stuck in the queue</h3>
+    <p>Open the task in a second tab and check the last timestamp. If the same task is still running, avoid submitting it twice. Compare with <a href="history.html">recent cloud incidents</a>. If only one repository is affected, check that its connection and setup step completed.</p>
+    <h3>Desktop or CLI connection failed</h3>
+    <p>Try a short read-only prompt in a fresh session. If Desktop works and only the CLI fails, record the CLI version and exact error. If both ask you to sign in, check the shared Login component before retrying. A green Desktop status cannot confirm every cloud task is healthy.</p>
     <h2>1. Your login has expired</h2>
     <p>
       By far the most common cause, and the one with the most misleading error messages.

@@ -858,3 +858,23 @@ body[data-state="degraded"] .outage-capture { display: block; }
 .outage-capture-link:hover,
 .outage-capture-link:focus-visible { border-color: var(--fg); }
 body[data-state="degraded"] .outage-capture-link { border-color: var(--warn); }
+
+.signal, #recent { font-size: .91rem; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.signal nav { margin-top: .35rem; }
+.signal a, #recent { color: var(--fg); text-underline-offset: 3px; }
+.signal a { display: inline-block; padding: .4rem .22rem; }
+#incident-detail:not(:empty) { color: var(--fg); margin: .7rem auto; max-width: 36rem; }
+#incident-detail details { text-align: left; font-size: .94rem; }
+#incident-detail summary { cursor: pointer; text-align: center; }
+#recent:not(:empty) { display: block; margin-top: 1rem; }
+body:not([data-state="up"]) #recent { display:none; }
+#signup { scroll-margin-top: 1.25rem; }
+#signup button:disabled { opacity: .65; cursor: wait; }
+
+/* Keep the answer and service links together on small screens. */
+@media(max-width: 600px) {
+  .tv .mascot img { height: 108px; width: 108px; object-fit: contain; }
+  .tv .signal nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; font-size: .82rem; }
+  .tv .smash img { width: 88px; height: 88px; object-fit: contain; }
+  .tv .signal a { padding: .55rem .32rem; }
+}
