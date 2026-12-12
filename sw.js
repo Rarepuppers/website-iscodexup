@@ -6,12 +6,13 @@
 // script.js/config.js cache-first, so returning visitors kept running whatever
 // build they first installed — a fixed bug would never reach them. Code and markup
 // are now network-first (below); only images stay cache-first.
-const CACHE = "iscodexup-shell-v14";
+const CACHE = "iscodexup-shell-v15";
 const SHELL = [
   "./",
   "./index.html",
   "./history.html",
   "./style.css",
+  "./dashboard.css",
   "./script.js",
   "./events.js",
   "./history.js",

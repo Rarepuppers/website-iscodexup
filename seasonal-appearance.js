@@ -15,7 +15,7 @@
     } catch {
       // Appearance still works within this page when storage is unavailable.
     }
-    return "auto";
+    return "classic";
   }
 
   let choice = storedChoice();

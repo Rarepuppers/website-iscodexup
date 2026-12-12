@@ -2,7 +2,7 @@
   const host=location.hostname;
   if(!["isclaudeup.com","isclaudedown.com","iscodexup.com"].includes(host)||navigator.globalPrivacyControl||navigator.doNotTrack==="1") return;
   const path=location.pathname;
-  const names=["confirmation-page","check","refresh","outage","unavailable","signup-submit","signup-accepted","signup-error","history","official","donate","sponsor","companion","guide"];
+  const names=["signup-open","copy-status","confirmation-page","check","refresh","outage","unavailable","signup-submit","signup-accepted","signup-error","history","official","donate","sponsor","companion","guide"];
   const queue=[];
   // The stock client adds location.search and document.referrer by default.
   // Allow only count fields, even for visits arriving via confirmation links.
@@ -38,6 +38,7 @@
   if(path==="/confirmed.html" && performance.getEntriesByType("navigation")[0]?.type==="navigate")
     window.statusEvent("confirmation-page");
   document.addEventListener("click",ev=>{
+    if(ev.target.closest("#subscribe:not([open]) summary"))window.statusEvent("signup-open");
     const link=ev.target.closest("a[href]");
     if(!link)return;
     if(link.hostname===host){

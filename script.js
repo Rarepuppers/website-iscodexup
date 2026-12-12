@@ -14,21 +14,11 @@ const els = {
   components: document.getElementById("components"),
   updated: document.getElementById("updated"),
   smash: document.getElementById("smash"),
-  quote: document.getElementById("quote"),
   mascot: document.getElementById("mascot-img"),
-  smashImg: document.getElementById("smash-img"),
 };
 
 const ROBOTS = SITE.robots;
-// Button: default (resting) until status is known, then green (up) / red (down).
-const DEFAULT_BUTTON = SITE.buttons.default;
-const BUTTONS = {
-  up: SITE.buttons.up,
-  degraded: DEFAULT_BUTTON, // intermittent: keep the neutral button
-  down: SITE.buttons.down,
-};
-// Warm the cache for the other states so swaps are instant
-[...Object.values(ROBOTS), ...Object.values(BUTTONS), DEFAULT_BUTTON].forEach((src) => {
+Object.values(ROBOTS).forEach((src) => {
   const i = new Image();
   i.src = src;
 });
@@ -112,38 +102,36 @@ function render(data) {
 
   // When we're scoped to a subset, a vendor-wide incident that doesn't touch any of
   // OUR components shouldn't slam the verdict to NO — but it shouldn't be hidden
-  // either. Cap it at "degraded" so the page says KINDA and explains why.
-  const broadOnly = scoped && indicatorState === "down" && componentState === "up";
+  // either. Cap it at degraded and explain the wider incident.
   if (scoped) indicatorState = capState(indicatorState, "degraded");
 
   const named = SITE.product === "Codex" && data.incidents?.find(i => /\bcodex\b/i.test(i.name) && !["resolved","postmortem"].includes(i.status));
   const state = named && componentState === "up" ? "degraded" : worstState(componentState, indicatorState);
 
-  // Components not fully operational — used to name names in the subline.
-  const affected = comps
-    .filter((c) => stateFromComponentStatus(c.status) !== "up")
-    .map((c) => c.name);
+  present(state, comps, named, data);
+}
 
-  let verdict, subline;
-  if (state === "up") {
-    verdict = SITE.copy.up.verdict;
-    subline = pickSubline(SITE.copy.up);
-  } else if (state === "degraded") {
-    verdict = SITE.copy.degraded.verdict;
-    subline = broadOnly
-      ? `${SITE.product} components look fine, but ${SITE.vendor || "the vendor"} is reporting a wider incident.`
-      : affected.length
-      ? `Some services are degraded: ${affected.join(", ")}.`
-      : data.status.description || pickSubline(SITE.copy.degraded);
+function present(state,comps,named,data){
+  const affected=comps.filter(c=>c.status!=="operational");
+  const down=affected.filter(c=>c.status.endsWith("_outage"));
+  const partial=down.length>0&&!down.some(c=>c.status==="major_outage");
+  const tag=document.getElementById("tag");
+  els.body.dataset.partial=String(partial);
+  tag.textContent=state==="up"?"Services operational":state==="down"?(partial?"Partial outage":"Major outage"):
+    named?"Reported incident":!affected.length?"Wider provider incident":affected.every(c=>c.status==="under_maintenance")?"Maintenance":"Degraded service";
+  let verdict,subline;
+  if(state==="up"){
+    verdict=els.body.classList.contains("outage")?"No, Claude is up.":`Yes, ${SITE.product} is up.`;
+    subline=els.body.dataset.state==="up"?els.subline.textContent:pickSubline(SITE.copy.up);
+  } else if(affected.length){
+    const impacted=down.length?down:affected;
+    verdict=impacted.length===1?shortName(impacted[0].name)+" is affected.":`${impacted.length} services affected.`;
+    subline=impacted.length===1&&affected.length===1?"Other monitored services are operational.":affected.map(c=>shortName(c.name)).join(", ")+".";
   } else {
-    verdict = SITE.copy.down.verdict;
-    subline = affected.length
-      ? `Services reporting problems: ${affected.join(", ")}.`
-      : data.status.description || pickSubline(SITE.copy.down);
+    verdict=named?"Codex incident reported.":"Monitored services are up.";
+    subline=named?"Check the incident updates below.":`${SITE.vendor} reports a wider issue.`;
   }
-
-  if (named && componentState === "up") subline = "OpenAI reports a Codex incident. Check the updates below.";
-  showVerdict(state, verdict, subline);
+  showVerdict(state,verdict,subline);
   renderComponents(comps);
   reportState(state,data,comps);
 }
@@ -153,26 +141,40 @@ function showVerdict(state, verdict, subline) {
   els.verdict.textContent = verdict;
   els.subline.textContent = subline;
   const mascot = ROBOTS[state] || ROBOTS.degraded;
-  const button = BUTTONS[state] || DEFAULT_BUTTON;
   if (els.mascot && els.mascot.getAttribute("src") !== mascot) els.mascot.src = mascot;
-  if (els.smashImg && els.smashImg.getAttribute("src") !== button) els.smashImg.src = button;
 }
 
-function renderComponents(comps) {
-  els.components.replaceChildren();
-  const cfg = SITE.components || {};
-  const list = cfg.limit > 0 ? comps.slice(0, cfg.limit) : comps;
-  list.forEach((c) => {
-    const li = document.createElement("li");
-    const name = document.createElement("span");
-    name.textContent = c.name;
-    const pill = document.createElement("span");
-    pill.className = "pill " + c.status;
-    pill.textContent = (c.status || "unknown").replace(/_/g, " ");
-    li.append(name, pill);
-    els.components.appendChild(li);
-  });
+function shortName(name){
+  return ({"claude.ai":"Claude.ai","Claude Console (platform.claude.com)":"Console","Claude API (api.anthropic.com)":"Claude API","Codex in ChatGPT Desktop":"Codex Desktop"})[name]||name;
+}
 
+function renderComponents(comps){
+  const paths=["M4 4h16v13H9l-5 4z","M8 6l-6 6 6 6m8-12 6 6-6 6M14 4l-4 16","M3 4h18v16H3zM7 9l3 3-3 3m6 0h4","M3 3h18v18H3zM3 9h18M9 9v12"];
+  const icons={"Claude.ai":0,"Claude Code":1,"Claude API":2,Console:3,"Codex Desktop":3,Responses:0,Login:2};
+  const labels={operational:"Operational",partial_outage:"Partial outage",major_outage:"Major outage",degraded_performance:"Degraded",under_maintenance:"Maintenance"};
+  const list=comps.length?[...comps]:SITE.components.include.map(name=>({name,status:"unknown"}));
+  list.sort((a,b)=>icons[shortName(a.name)]-icons[shortName(b.name)]);
+  els.components.replaceChildren();
+  for(const c of list){
+    const row=document.createElement("li");
+    row.className="status-row";
+    const name=document.createElement("span");
+    name.className="service-name";
+    name.title=c.name;
+    const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    icon.setAttribute("viewBox","0 0 24 24");
+    icon.setAttribute("aria-hidden","true");
+    icon.setAttribute("class","symbol");
+    const path=document.createElementNS(icon.namespaceURI,"path");
+    path.setAttribute("d",paths[icons[shortName(c.name)]??0]);
+    icon.append(path);
+    name.append(icon,shortName(c.name));
+    const status=document.createElement("span");
+    status.className="health "+c.status;
+    status.textContent=labels[c.status]||"Unknown";
+    row.append(name,status);
+    els.components.append(row);
+  }
 }
 
 // Pick a random subline from a copy state's `sublines` array, falling back to its
@@ -193,6 +195,8 @@ let checking = false;
 async function checkStatus() {
   if (checking) return;
   checking = true;
+  els.smash.disabled = true;
+  els.smash.querySelector("span").textContent = "Checking…";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
@@ -207,46 +211,40 @@ async function checkStatus() {
     }
     render(data);
     els.updated.dateTime = new Date().toISOString();
-    els.updated.textContent = new Date().toLocaleString();
+    els.updated.textContent = new Date().toLocaleTimeString();
+    document.getElementById("stamp").hidden = false;
   } catch {
-    showVerdict("unavailable", "Status unavailable", SITE.copy.unreachable);
+    document.getElementById("stamp").hidden = true;
+    els.body.dataset.partial = "false";
+    document.getElementById("tag").textContent = "Feed unavailable";
+    showVerdict("unavailable", "Status unknown.", els.updated.dateTime ? "Last successful check was " + new Date(els.updated.dateTime).toLocaleString() + "." : "Could not verify the official feed.");
     renderComponents([]);
     reportState("unavailable");
   } finally {
     clearTimeout(timeout);
     checking = false;
+    els.smash.disabled = false;
+    els.smash.querySelector("span").textContent = "Check again";
   }
 }
 
-// ---------- SMASH BUTTON + QUOTES ----------
-const quotes = SITE.quotes;
-
-let lastQuote = -1;
-function smash() {
+els.smash.addEventListener("click", () => {
   window.statusEvent?.("refresh");
-  // never repeat the same quote twice in a row
-  let i;
-  do { i = Math.floor(Math.random() * quotes.length); } while (i === lastQuote);
-  lastQuote = i;
+  checkStatus();
+});
 
-  els.quote.classList.remove("show");
-  // force reflow so the fade re-triggers
-  void els.quote.offsetWidth;
-  els.quote.textContent = quotes[i];
-  els.quote.classList.add("show");
-
-  els.smash.classList.remove("pop");
-  void els.smash.offsetWidth;
-  els.smash.classList.add("pop");
-
-  checkStatus();   // every smash re-checks for real
+function openSignup() {
+  const form = document.getElementById("subscribe");
+  if (!form.open) window.statusEvent?.("signup-open");
+  form.open = true;
 }
-
-els.smash.addEventListener("click", smash);
+if (location.hash === "#signup") openSignup();
+document.querySelectorAll('a[href="#signup"]').forEach(a => a.addEventListener("click",openSignup));
+window.addEventListener("hashchange",()=>{ if(location.hash==="#signup") openSignup(); });
 
 // ---------- SHARE ----------
 // The growth loop for this site is someone pasting the link into Slack/X during an
-// outage. Make that one tap. Uses the native share sheet on mobile, clipboard on desktop.
+// outage. Copy a timestamped summary with the live URL.
 (() => {
   const btn = document.getElementById("share");
   if (!btn) return;
@@ -254,11 +252,14 @@ els.smash.addEventListener("click", smash);
   const original = label ? label.textContent : "";
 
   function shareText() {
-    const state = els.body.dataset.state;
-    const name = SITE.product;
-    if (state === "down") return `${name} is down right now — live status:`;
-    if (state === "degraded") return `${name} is having a moment — live status:`;
-    return `${name} status, at a glance:`;
+    const affected = [...els.components.querySelectorAll(".status-row")]
+      .filter(row=>!row.querySelector(".operational"))
+      .map(row=>[...row.children].map(c=>c.textContent).join(" · "));
+    const stamp = els.updated.dateTime;
+    return [SITE.product + " status", els.verdict.textContent,
+      ...(els.body.dataset.state==="unavailable"?[]:affected),
+      document.querySelector("#incident-detail p")?.textContent,
+      stamp && "Last verified " + stamp].filter(Boolean).join("\n")+"\n";
   }
 
   function flash(msg) {
@@ -270,26 +271,17 @@ els.smash.addEventListener("click", smash);
   btn.addEventListener("click", async () => {
     const url = location.origin + "/";
     const text = shareText();
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: document.title, text, url });
-        return;
-      } catch (e) {
-        if (e && e.name === "AbortError") return; // user dismissed the sheet
-      }
-    }
-    // navigator.clipboard needs a secure context AND transient user activation, and
-    // still refuses in some embedded/permission-restricted views. Fall back to the
-    // old execCommand trick so the button is never a dead end.
-    const payload = `${text} ${url}`;
+    window.statusEvent?.("copy-status");
+    const payload = text + url;
     try {
       await navigator.clipboard.writeText(payload);
-      flash("Link copied");
+      flash("Status copied");
       return;
     } catch (e) {
       /* fall through */
     }
-    flash(legacyCopy(payload) ? "Link copied" : "Press Ctrl+C to copy");
+    if (legacyCopy(payload)) flash("Status copied");
+    else window.prompt("Copy this status summary",payload);
   });
 
   function legacyCopy(value) {
@@ -319,7 +311,7 @@ setInterval(() => {
 
 function reportState(state,data,comps){
   const heading=document.querySelector("#signup h2");
-  heading.textContent=state==="down"?`Email me when ${SITE.product} recovers`:"Get future recovery alerts";
+  heading.textContent=state==="down"?`Email me when ${SITE.product} recovers`:"Recovery alerts";
   const detail=document.getElementById("incident-detail");
   const wasOpen=detail.querySelector("details")?.open;
   detail.replaceChildren();
@@ -330,13 +322,8 @@ function reportState(state,data,comps){
     reportState.last=state;
   }
   if(!data)return;
-  const relevant=i=>SITE.product==="Codex" ? /\bcodex\b/i.test(i.name) : i.components?.some(x=>x.id&&comps.some(c=>x.id===c.id));
+  const relevant=i=> (SITE.product==="Codex" && /\bcodex\b/i.test(i.name)) || i.components?.some(x=>x.id&&comps.some(c=>x.id===c.id));
   const active=(data.incidents||[]).find(i=>!["resolved","postmortem"].includes(i.status)&&relevant(i));
-  const problem=comps.filter(c=>c.status!=="operational");
-  if(problem.length){
-    const label=problem.some(c=>c.status==="major_outage")?"Major outage":problem.some(c=>c.status==="partial_outage")?"Partial outage":"Service disruption";
-    detail.textContent=label+" · "+problem.map(c=>c.name).join(", ");
-  }
   if(active){
     const started=Date.parse(active.started_at||active.created_at);
     const note=document.createElement("p");

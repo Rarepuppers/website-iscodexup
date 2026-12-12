@@ -93,19 +93,19 @@
 <!-- /theme:generated -->
 
   <script defer src="events.js"></script>
+  <link rel="stylesheet" href="dashboard.css">
 </head>
-<body data-state="up" class="page-history">
+<body data-state="up" class="codex page-history">
   <main class="wrap">
     <header class="topbar">
-      <a class="brand" href="/">iscodexup<span class="dot">.com</span></a>
+      <a class="brand" href="/"><svg aria-hidden="true" viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="2"><rect x="2" y="2" width="28" height="28" rx="9"/><path d="M6 16h5l3-8 4 16 3-8h5" stroke-width="2.6" stroke-linejoin="round"/></svg>iscodex<span>up</span>.com</a>
 <!-- nav:generated -->
     <nav aria-label="Primary">
       <ul class="nav-links">
         <li><a href="/">Status</a></li>
         <li><a href="history.html" aria-current="page">History</a></li>
         <li><a href="guides.html">Guides</a></li>
-        <li><a href="badge.html">Badge</a></li>
-        <li><a href="sponsor.html">Sponsor</a></li>
+        <li><a href="/#signup">Recovery alerts</a></li>
       </ul>
     </nav>
 <!-- /nav:generated -->
@@ -137,6 +137,12 @@
       <p class="history-coverage" id="coverage-note"></p>
     </section>
 
+    <section class="history-list" id="timeline">
+      <h2>90-day incident timeline</h2>
+      <p>Choose a day to see reports in the current feed. Amber marks a reported incident, green means no matching report, and grey means coverage is unavailable. Dates use UTC.</p>
+      <div class="days" id="days" role="group" aria-label="Incident dates"></div>
+      <p id="day-summary" role="status">Loading incident dates…</p>
+    </section>
     <section class="history-list">
       <h2 id="recovery">Reported incidents by month</h2>
       <p id="month-counts"></p>
@@ -172,6 +178,7 @@
     </section>
 
     <footer class="foot">
+      <div class="preferences" data-theme-slot>Appearance</div>
       <p class="foot-main">
         © 2026 Is Codex Up — built by
         <a href="https://www.snackpackuniverse.com/">Snackpack Universe</a>.

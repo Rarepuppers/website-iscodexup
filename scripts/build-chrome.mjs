@@ -61,13 +61,16 @@ const LINKS = [
   ["index.html", "Status"],
   ["history.html", "History"],
   ["guides.html", "Guides"],
-  ["badge.html", "Badge"],
-  ["sponsor.html", "Sponsor"],
+  ["/#signup", "Recovery alerts"],
 ];
 
 function navFor(file) {
   const items = LINKS.map(([href, label]) => {
     const current = href === file ? ' aria-current="page"' : "";
+    if (href === "index.html") return file === href
+      ? '        <li><a href="#services" aria-current="page">Services</a></li>'
+      : '        <li><a href="/">Status</a></li>';
+    if (href === "/#signup" && file === "index.html") href = "#signup";
     return `        <li><a href="${href}"${current}>${label}</a></li>`;
   }).join("\n");
   return [

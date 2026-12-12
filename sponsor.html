@@ -29,19 +29,19 @@
 <!-- /theme:generated -->
 
   <script defer src="events.js"></script>
+  <link rel="stylesheet" href="dashboard.css">
 </head>
-<body data-state="up">
+<body data-state="up" class="codex">
   <main class="wrap legal">
     <header class="topbar">
-      <a class="brand" href="/">iscodexup<span class="dot">.com</span></a>
+      <a class="brand" href="/"><svg aria-hidden="true" viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="2"><rect x="2" y="2" width="28" height="28" rx="9"/><path d="M6 16h5l3-8 4 16 3-8h5" stroke-width="2.6" stroke-linejoin="round"/></svg>iscodex<span>up</span>.com</a>
 <!-- nav:generated -->
     <nav aria-label="Primary">
       <ul class="nav-links">
         <li><a href="/">Status</a></li>
         <li><a href="history.html">History</a></li>
         <li><a href="guides.html">Guides</a></li>
-        <li><a href="badge.html">Badge</a></li>
-        <li><a href="sponsor.html" aria-current="page">Sponsor</a></li>
+        <li><a href="/#signup">Recovery alerts</a></li>
       </ul>
     </nav>
 <!-- /nav:generated -->
@@ -64,10 +64,8 @@
       <li><strong>Featured placement</strong> in the "Stuck while Codex is down?" section that
         appears during outages — a link and a short blurb, shown precisely when developers are
         looking for an alternative.</li>
-      <li><strong>A permanent corner rail</strong> — a small logo-and-blurb card pinned to
-        the bottom corner of every page, up whether or not Codex is down, so a placement keeps
-        working between outages. Shown on desktop-width screens (1100px and wider); the
-        outage section above reaches everyone.</li>
+      <li><strong>A homepage sponsor card</strong> with your logo, description and link.
+        It appears below the service and recovery details on desktop and mobile, including between outages.</li>
       <li><strong>A developer audience</strong> — OpenAI Codex users, concentrated
         around outage events.</li>
       <li><strong>Clean, honest presentation</strong> — we only feature tools we'd actually
@@ -104,6 +102,7 @@
     </p>
 
     <footer class="foot">
+      <div class="preferences" data-theme-slot>Appearance</div>
       <p class="foot-main">© 2026 Is Codex Up — a project of Snackpack Universe.</p>
       <p class="foot-note">
         Independent site. Not affiliated with, endorsed by, or sponsored by OpenAI.

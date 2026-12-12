@@ -204,6 +204,34 @@ function renderList(incidents) {
   });
 }
 
+function timeline(all,incidents){
+  const grid=document.getElementById("days");
+  const summary=document.getElementById("day-summary");
+  const today=Date.parse(new Date().toISOString().slice(0,10));
+  const start=i=>Date.parse(i.started_at||i.created_at);
+  const oldest=Math.min(...all.map(start).filter(Number.isFinite));
+  for(let ago=89;ago>=0;ago--){
+    const day=today-ago*DAY;
+    const reports=incidents.filter(i=>start(i)<day+DAY&&(i.resolved_at?Date.parse(i.resolved_at):Date.now())>=day);
+    const kind=reports.length?"report":day>oldest?"clear":"unknown";
+    const date=new Date(day).toLocaleDateString(undefined,{timeZone:"UTC",month:"short",day:"numeric",year:"numeric"});
+    const description=date+" · "+(reports.length?reports.map(i=>i.name).join(" / "):kind==="clear"?"No matching incident reported":"Outside available coverage");
+    const button=document.createElement("button");
+    button.dataset.kind=kind;
+    button.title=description;
+    button.setAttribute("aria-label",description);
+    button.setAttribute("aria-pressed","false");
+    button.textContent=kind==="report"?"!":kind==="unknown"?"–":"";
+    button.onclick=()=>{
+      grid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
+      button.setAttribute("aria-pressed","true");
+      summary.textContent=description;
+    };
+    grid.append(button);
+    if(!ago)button.click();
+  }
+}
+
 async function load() {
   try {
     const res = await fetch(INCIDENTS_URL, { cache: "no-store" });
@@ -214,6 +242,7 @@ async function load() {
       .filter(incidentTouchesUs)
       .sort((a, b) => Date.parse(b.started_at || b.created_at) - Date.parse(a.started_at || a.created_at));
 
+    timeline(data.incidents,incidents);
     renderCoverage(renderStats(incidents));
     const counts = new Map();
     for (const incident of incidents) {
@@ -224,6 +253,7 @@ async function load() {
     renderList(incidents);
     el.updated.textContent = new Date().toLocaleString();
   } catch (err) {
+    document.getElementById("day-summary").textContent="Incident dates unavailable.";
     el.stats.innerHTML = "";
     el.empty.hidden = false;
     el.empty.textContent =
