@@ -15,8 +15,20 @@ and sends one Brevo campaign on each genuine **down → up** recovery.
    - status is now **fully operational** (`indicator === "none"`),
    - confirmed for `UP_CONFIRM_TICKS` consecutive minutes (anti-flap),
    - the outage lasted at least `MIN_OUTAGE_MINUTES` (ignore tiny blips),
-   - we're outside the `NOTIFY_COOLDOWN_MINUTES` window (no double-sends).
+   - the incident passes duplicate and cooldown checks (see Recovery checks).
 5. Sending = create a Brevo campaign to your list, then `sendNow`.
+
+## What subscribers see
+
+The email shows the interval from the first detected outage to the first
+all-clear in the confirmed recovery. Partial service and gaps in observations
+can occur during that window. For incidents crossing midnight UTC, the email
+shows both dates. A second clear check confirms recovery without extending
+the displayed interval.
+
+The live status button uses `SITE_URL`. Keep the recovery header available
+at `/assets/recovery-header.png` and preserve Brevo's unsubscribe link.
+Signup confirmations are managed separately in Brevo (template 11 for Codex).
 
 ## One-time setup
 
