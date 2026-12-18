@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker,{tick} from './src/worker.js';
+import worker,{tick,recoveryEmailHtml} from './src/worker.js';
 test('scoped recovery, confirmation, duplicate suppression, ambiguous delivery and QA isolation', async t=>{
   let saved, feed, now=1800000000000,fail=false;
   const sent=[];
@@ -45,4 +45,16 @@ test('scoped recovery, confirmation, duplicate suppression, ambiguous delivery a
   assert.equal((await worker.fetch(new Request(url),env)).status,401);
   assert.equal((await worker.fetch(new Request(url,{method:'POST',headers:{Authorization:'Bearer mock'}}),env)).status,200);
   assert.deepEqual(sent,[10,10,10,16]);
+});
+
+test('recovery email shows observed times without claiming continuous downtime', () => {
+  const c = {product:'Codex',siteUrl:'https://example.test'};
+  const outageStart = Date.parse('2026-11-24T17:20Z');
+  const long = recoveryEmailHtml(c,{outageStart,now:Date.parse('2026-11-30T20:47Z')});
+  assert.match(long,/2026-11-24 17:20 UTC<br>All clear 2026-11-30 20:47 UTC/);
+  assert.doesNotMatch(long,/147 hours|was down/);
+  assert.match(long,/href="{{ unsubscribe }}"/);
+  assert.match(long,/View live status/);
+  assert.match(recoveryEmailHtml(c,{outageStart,now:outageStart+29*60000}),/29 minutes<br>17:20 to 17:49 UTC/);
+  assert.doesNotMatch(recoveryEmailHtml(c),/Observed incident window/);
 });

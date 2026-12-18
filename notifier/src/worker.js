@@ -139,39 +139,43 @@ function formatDuration(ms) {
   return parts.join(" ");
 }
 
-// HH:MM in UTC. The feed is UTC and subscribers span time zones, so name the zone
-// rather than guessing a local one.
-function utcClock(ms) {
-  return new Date(ms).toISOString().slice(11, 16);
+// The window can include partial service, degradation and missed polls.
+// Never describe it as continuous downtime or include the confirmation delay.
+function incidentSummary(start, end) {
+  if (!start || !end) return "";
+  const duration = formatDuration(end - start);
+  if (!duration) return "";
+  const iso = ms => new Date(ms).toISOString();
+  const sameDay = iso(start).slice(0, 10) === iso(end).slice(0, 10);
+  const stamp = ms => iso(ms).slice(sameDay ? 11 : 0, 16).replace("T", " ");
+  return `<div style="padding:16px 10px;margin:20px 0;background:#1b2636;border-radius:12px">
+    <strong style="color:#ffffff">Observed incident window</strong><br>
+    ${sameDay ? `${duration}<br>${stamp(start)} to ${stamp(end)} UTC` :
+      `Detected ${stamp(start)} UTC<br>All clear ${stamp(end)} UTC`}
+    <div style="font-size:14px;color:#ccd6e4;margin-top:6px">From the first outage report to the first all-clear. Some services may have remained available.</div>
+  </div>`;
 }
 
-// No image here carries information: most clients block images by default, so the
-// email must read correctly without them. The wordmark falls back to the domain as
-// alt text; the glyph is purely decorative and simply disappears.
-function recoveryEmailHtml(c, { outageStart, now } = {}) {
-  const link = c.siteUrl
-    ? `<p style="margin:24px 0 0"><a href="${c.siteUrl}" style="color:#97e7ff">${c.siteUrl.replace(/^https?:\/\//, "")}</a></p>`
-    : "";
-
-  // The single thing this email can tell a reader that they don't already know.
-  const duration = outageStart && now ? formatDuration(now - outageStart) : null;
-  const outage = duration
-    ? `<p style="color:#c4c4d0;font-size:15px;line-height:1.5;margin:0 0 12px">${c.product} service disruption observed for ${duration} &mdash; ${utcClock(outageStart)} to ${utcClock(now)} UTC.</p>`
-    : "";
-
-  // Absolute https URLs are required in email; skip the art entirely without a site.
-  const banner = c.siteUrl ? `<img src="${c.siteUrl}/assets/recovery-header.png" width="480" alt="${c.product} recovery alert" style="display:block;border:0;width:100%;max-width:480px;margin:0 auto 22px">` : "";
-
-  return `<!DOCTYPE html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0f0f12;color:#eaeaf0;padding:32px">
-    <div style="max-width:480px;margin:0 auto;text-align:center">
+export function recoveryEmailHtml(c, { outageStart, now } = {}) {
+  const accent = c.product === "Claude" ? "#72efc5" : "#69dfff";
+  const banner = c.siteUrl ? `<img src="${c.siteUrl}/assets/recovery-header.png" width="480" alt="${c.product} recovery alert" style="display:block;border:0;width:100%;max-width:480px;margin:0 auto">` : "";
+  const link = c.siteUrl ? `<a href="${c.siteUrl}" style="display:inline-block;padding:14px 26px;background:${accent};color:#101724;border-radius:9px;font-weight:bold;text-decoration:none">View live status</a>` : "";
+  return `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+  <body style="margin:0;background:#0d1420">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0d1420">
+  <tr><td align="center" style="padding:16px 10px">
+    <div style="max-width:480px;margin:auto;font:16px/1.5 Arial,sans-serif;color:#e2ebf6;text-align:center">
       ${banner}
-      <h1 style="font-size:32px;margin:0 0 12px">${c.product} is back up</h1>
-      <p style="color:#a8a8b8;font-size:16px;line-height:1.5;margin:0 0 12px">The Codex-related components on the official status page are operational again.</p>
-      ${outage}
-      <p style="color:#a8a8b8;font-size:16px;line-height:1.5;margin:0">Confirmed by two consecutive checks.</p>
+      <h1 style="color:#fff;font-size:27px;line-height:1.2;margin:22px 0 12px">${c.product} is back up</h1>
+      <p style="margin:0">The official status feed showed all monitored services operational on two consecutive checks.</p>
+      ${incidentSummary(outageStart, now)}
+      <p style="margin:18px 0">You can try ${c.product} again now.</p>
       ${link}
-      <p style="color:#b8b8c6;font-size:12px;margin-top:32px">You're getting this because you subscribed to recurring ${c.product} recovery alerts. <a style="color:#98ddc7" href="{{ unsubscribe }}">Unsubscribe</a></p>
-    </div></body></html>`;
+      <p style="color:#c4cedb;font-size:14px;margin:24px 0 8px">You subscribed to recurring ${c.product} recovery alerts.<br>
+        <a style="color:${accent}" href="{{ unsubscribe }}">Unsubscribe from recovery alerts</a>
+      </p>
+    </div>
+  </td></tr></table></body></html>`;
 }
 
 async function sendRecoveryCampaign(env, c, { outageStart, now }) {
