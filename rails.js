@@ -14,7 +14,7 @@
 // To add a sponsor, put an entry in config.js:
 //
 //   sponsors: [
-//     { name: "Acme", blurb: "Ship faster.", url: "https://acme.dev",
+//     { id: "acme", name: "Acme", blurb: "Ship faster.", url: "https://acme.dev",
 //       logo: "assets/acme.png" }   // logo optional; falls back to the initial
 //   ]
 //
@@ -49,6 +49,9 @@
     // both are keyboard-reachable and open predictably.
     var node = el("a", "rail-card" + (isOffer ? " rail-card--offer" : ""));
     node.href = isOffer ? OFFER_URL : data.url;
+    // Stable campaign IDs keep destinations and query strings out of analytics.
+    if (isOffer) node.dataset.placement = "offer";
+    else if (data.id) node.dataset.placement = "card-" + data.id;
 
     if (isOffer) {
       node.setAttribute("data-rail", "offer");
